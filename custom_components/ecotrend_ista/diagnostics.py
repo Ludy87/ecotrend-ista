@@ -7,13 +7,19 @@ from typing import Any
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 
-from .const import CONF_URL, DOMAIN
+from .const import CONF_URL
 from .coordinator import IstaDataUpdateCoordinator
 
 
 def _meter_types(meter_items: list[Any]) -> list[str]:
     """Return the distinct public meter types."""
-    return sorted({str(meter["type"]) for meter in meter_items if isinstance(meter, dict) and meter.get("type") is not None})
+    return sorted(
+        {
+            str(meter["type"])
+            for meter in meter_items
+            if isinstance(meter, dict) and meter.get("type") is not None
+        }
+    )
 
 
 def _summarize_aggregate(aggregate: dict[str, Any]) -> dict[str, Any]:
@@ -57,9 +63,27 @@ def _czech_diagnostics(data: Any) -> dict[str, Any]:
     }
 
 
-async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, Any]:
+# Home Assistant requires an async diagnostics callback.
+async def async_get_config_entry_diagnostics(  # NOSONAR
+    _hass: HomeAssistant, entry: ConfigEntry
+) -> dict[str, Any]:
     """Return diagnostics for a config entry."""
-    coordinator: IstaDataUpdateCoordinator = hass.data[DOMAIN][entry.entry_id]
+    coordinator: IstaDataUpdateCoordinator = entry.runtime_data
     if entry.options.get(CONF_URL) == "cz_url":
         return _czech_diagnostics(coordinator.data)
-    return coordinator.data
+    data = coordinator.data if isinstance(coordinator.data, dict) else {}
+    summaries = []
+    for raw in data.values():
+        if not hasattr(raw, "to_dict"):
+            continue
+        payload = raw.to_dict()
+        if not isinstance(payload, dict):
+            continue
+        summaries.append(
+            {
+                "has_last_value": bool(payload.get("last_value")),
+                "has_custom_value": bool(payload.get("last_custom_value")),
+                "has_costs": bool(payload.get("last_costs")),
+            }
+        )
+    return {"unit_count": len(data), "units": summaries}

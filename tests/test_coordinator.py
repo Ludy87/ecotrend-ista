@@ -9,7 +9,10 @@ from pathlib import Path
 from typing import Any
 
 from custom_components.ecotrend_ista import coordinator
-from custom_components.ecotrend_ista.coordinator import IstaDataUpdateCoordinator, create_directory_file
+from custom_components.ecotrend_ista.coordinator import (
+    IstaDataUpdateCoordinator,
+    create_directory_file,
+)
 import pytest
 import requests
 
@@ -50,24 +53,6 @@ class DummyRaw:
         return self._payload
 
 
-def test_create_directory_file_writes_expected_json(tmp_path: Path) -> None:
-    """The helper should create the target folder and write the JSON representation."""
-
-    hass = DummyHass(str(tmp_path))
-    payload = {"value": 42}
-    consum_raw = DummyRaw(payload)
-
-    asyncio.run(create_directory_file(hass, consum_raw, "support"))
-
-    target_file = tmp_path / "www" / "ecotrend_ista_support.json"
-    assert target_file.exists()
-
-    with target_file.open(encoding="utf-8") as file:
-        data = json.load(file)
-
-    assert data == payload
-
-
 def test_set_controller_passes_selected_backend(monkeypatch) -> None:
     """The coordinator must not discard the URL stored in config-entry options."""
 
@@ -96,7 +81,9 @@ def test_set_controller_passes_selected_backend(monkeypatch) -> None:
     assert captured["URL"] == "cz_url"
 
 
-def test_czech_update_uses_home_assistant_payload_and_syncs_statistics(monkeypatch) -> None:
+def test_czech_update_uses_home_assistant_payload_and_syncs_statistics(
+    monkeypatch,
+) -> None:
     """Czech updates should avoid the legacy German consumption parser."""
 
     class DummyEntry:
@@ -105,7 +92,9 @@ def test_czech_update_uses_home_assistant_payload_and_syncs_statistics(monkeypat
         options = {"URL": "cz_url", "update_interval": 24}
 
     class CoordinatorHass:
-        async def async_add_executor_job(self, func, *args: Any) -> Any:  # NOSONAR - Implements an awaited test API.
+        async def async_add_executor_job(
+            self, func, *args: Any
+        ) -> Any:  # NOSONAR - Implements an awaited test API.
             return func(*args)
 
     payload = {
@@ -155,7 +144,9 @@ def test_czech_update_uses_home_assistant_payload_and_syncs_statistics(monkeypat
     }
 
 
-def test_german_update_keeps_legacy_consumption_path(monkeypatch, tmp_path: Path) -> None:
+def test_german_update_keeps_legacy_consumption_path(
+    monkeypatch, tmp_path: Path
+) -> None:
     """The Czech branch must not change the existing German update behavior."""
 
     class DummyEntry:
@@ -197,7 +188,9 @@ def test_czech_first_refresh_reuses_setup_login(monkeypatch) -> None:
         options = {"URL": "cz_url", "update_interval": 24}
 
     class CoordinatorHass:
-        async def async_add_executor_job(self, func, *args: Any) -> Any:  # NOSONAR - Implements an awaited test API.
+        async def async_add_executor_job(
+            self, func, *args: Any
+        ) -> Any:  # NOSONAR - Implements an awaited test API.
             return func(*args)
 
     class LoggedInController:
@@ -215,7 +208,9 @@ def test_czech_first_refresh_reuses_setup_login(monkeypatch) -> None:
     async def unexpected_init() -> None:
         raise AssertionError("The initial Czech login should be reused")
 
-    async def fake_sync(*_args: Any, **_kwargs: Any) -> None:  # NOSONAR - Replaces an awaited statistics hook.
+    async def fake_sync(
+        *_args: Any, **_kwargs: Any
+    ) -> None:  # NOSONAR - Replaces an awaited statistics hook.
         return None
 
     monkeypatch.setattr(data_coordinator, "init", unexpected_init)
@@ -235,7 +230,9 @@ def test_timeout_marks_coordinator_refresh_as_failed() -> None:
         options = {"URL": "cz_url", "update_interval": 24}
 
     class CoordinatorHass:
-        async def async_add_executor_job(self, func, *args: Any) -> Any:  # NOSONAR - Implements an awaited test API.
+        async def async_add_executor_job(
+            self, func, *args: Any
+        ) -> Any:  # NOSONAR - Implements an awaited test API.
             return func(*args)
 
     class TimedOutController:
@@ -251,3 +248,12 @@ def test_timeout_marks_coordinator_refresh_as_failed() -> None:
 
     with pytest.raises(coordinator.UpdateFailed):
         asyncio.run(update)
+
+
+def test_debug_export_writes_json(tmp_path):
+    """The legacy debug export remains available."""
+    hass = DummyHass(str(tmp_path))
+    raw = DummyRaw({"value": 42})
+    asyncio.run(create_directory_file(hass, raw, "support"))
+    target = tmp_path / "www" / "ecotrend_ista_support.json"
+    assert json.loads(target.read_text(encoding="utf-8")) == {"value": 42}

@@ -10,7 +10,11 @@ import re
 from typing import Any
 import unicodedata
 
-from homeassistant.components.recorder.models import StatisticData, StatisticMeanType, StatisticMetaData
+from homeassistant.components.recorder.models import (
+    StatisticData,
+    StatisticMeanType,
+    StatisticMetaData,
+)
 from homeassistant.components.recorder.statistics import async_add_external_statistics
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
@@ -40,7 +44,12 @@ _STATISTIC_NAMES = {
 
 def _slug(value: str, fallback: str) -> str:
     """Return a Home Assistant compatible slug."""
-    ascii_value = unicodedata.normalize("NFKD", value).encode("ascii", "ignore").decode("ascii").lower()
+    ascii_value = (
+        unicodedata.normalize("NFKD", value)
+        .encode("ascii", "ignore")
+        .decode("ascii")
+        .lower()
+    )
     slug = re.sub(r"_+", "_", re.sub(r"[^a-z0-9]+", "_", ascii_value)).strip("_")
     return slug or fallback
 
@@ -61,7 +70,7 @@ def _decimal_string(value: Any) -> str | None:
     """Return a stable, bounded decimal representation or None."""
     try:
         decimal_value = Decimal(str(value))
-    except (InvalidOperation, TypeError, ValueError):
+    except (InvalidOperation, TypeError, ValueError) as _error:
         return None
     if not decimal_value.is_finite():
         return None
@@ -77,7 +86,7 @@ def _decimal_string(value: Any) -> str | None:
 
     try:
         return format(decimal_value.normalize(), "f")
-    except (InvalidOperation, ValueError):
+    except (InvalidOperation, ValueError) as _error:
         return None
 
 
@@ -85,7 +94,7 @@ def _finite_float(value: Decimal) -> float | None:
     """Convert a Decimal only when the recorder value remains finite."""
     try:
         float_value = float(value)
-    except (OverflowError, ValueError):
+    except (OverflowError, ValueError) as _error:
         return None
     return float_value if math.isfinite(float_value) else None
 
@@ -153,7 +162,9 @@ def _parse_daily_reading(item: Any) -> tuple[str, date, str] | None:
     return day_value, reading_day, value
 
 
-def _merge_aggregate_history(history: dict[str, Any], aggregate: Mapping[str, Any]) -> date | None:
+def _merge_aggregate_history(
+    history: dict[str, Any], aggregate: Mapping[str, Any]
+) -> date | None:
     """Merge one aggregate and return the earliest changed date."""
     daily_history: dict[str, str] = history["daily"]
     earliest_changed: date | None = None
@@ -177,7 +188,9 @@ def _merge_aggregate_history(history: dict[str, Any], aggregate: Mapping[str, An
             continue
 
         daily_history[day_value] = value
-        earliest_changed = min(earliest_changed, reading_day) if earliest_changed else reading_day
+        earliest_changed = (
+            min(earliest_changed, reading_day) if earliest_changed else reading_day
+        )
 
     return earliest_changed
 
@@ -221,7 +234,7 @@ def _build_statistics(
 ) -> list[StatisticData]:
     """Build cumulative statistics, including all history in every running sum."""
     statistics: list[StatisticData] = []
-    running_sum = Decimal("0")
+    running_sum = Decimal(0)
 
     for day_value in sorted(daily_history):
         try:

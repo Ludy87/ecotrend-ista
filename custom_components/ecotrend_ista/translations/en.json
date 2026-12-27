@@ -2,7 +2,9 @@
   "config": {
     "abort": {
       "already_configured": "Integration has already been configured",
-      "single_instance_allowed": "Already configured. Only a single configuration is allowed."
+      "single_instance_allowed": "Already configured. Only a single configuration is allowed.",
+      "reauth_successful": "Reauthenticate account",
+      "reconfigure_successful": "Reconfigure account"
     },
     "create_entry": {
       "default": "ista EcoTrend integration has been created!"
@@ -26,6 +28,21 @@
         },
         "description": "Account authentication",
         "title": "Set up ista EcoTrend"
+      },
+      "reauth_confirm": {
+        "title": "Reauthenticate account",
+        "data": {
+          "password": "Password",
+          "mfa_code": "Two-factor authentication code"
+        }
+      },
+      "reconfigure": {
+        "title": "Reconfigure account",
+        "data": {
+          "password": "Password",
+          "mfa_code": "Two-factor authentication code",
+          "URL": "Login URL"
+        }
       }
     }
   },

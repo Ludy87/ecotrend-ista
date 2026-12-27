@@ -7,7 +7,11 @@ from types import MappingProxyType
 from typing import Any
 
 from custom_components.ecotrend_ista import config_flow
-from custom_components.ecotrend_ista.config_flow import NotSupportedURL, validate_input, validate_options_input
+from custom_components.ecotrend_ista.config_flow import (
+    NotSupportedURL,
+    validate_input,
+    validate_options_input,
+)
 import pytest
 
 
@@ -32,7 +36,9 @@ def valid_user_input() -> dict[str, Any]:
     }
 
 
-def test_validate_input_success(monkeypatch: pytest.MonkeyPatch, valid_user_input: dict[str, Any]) -> None:
+def test_validate_input_success(
+    monkeypatch: pytest.MonkeyPatch, valid_user_input: dict[str, Any]
+) -> None:
     """A successful validation should return the title provided by the API client."""
 
     hass = DummyHass()
@@ -44,7 +50,9 @@ def test_validate_input_success(monkeypatch: pytest.MonkeyPatch, valid_user_inpu
         def get_support_code(self) -> str:
             return "SC123"
 
-    def fake_login_account(_hass, data: MappingProxyType[str, Any], demo: bool = False) -> DummyAccount:
+    def fake_login_account(
+        _hass, data: MappingProxyType[str, Any], demo: bool = False
+    ) -> DummyAccount:
         assert demo is False
         assert data["email"] == valid_user_input["email"]
         return DummyAccount()
@@ -67,7 +75,9 @@ def test_validate_input_rejects_unknown_url(valid_user_input: dict[str, Any]) ->
         asyncio.run(validate_input(hass, invalid_input))
 
 
-def test_validate_input_propagates_login_error(monkeypatch: pytest.MonkeyPatch, valid_user_input: dict[str, Any]) -> None:
+def test_validate_input_propagates_login_error(
+    monkeypatch: pytest.MonkeyPatch, valid_user_input: dict[str, Any]
+) -> None:
     """Errors from the API login should bubble up for the flow to handle."""
 
     hass = DummyHass()
@@ -76,13 +86,17 @@ def test_validate_input_propagates_login_error(monkeypatch: pytest.MonkeyPatch, 
         def login(self) -> None:
             raise config_flow.LoginError("bad credentials")
 
-    monkeypatch.setattr(config_flow, "login_account", lambda *args, **kwargs: DummyAccount())
+    monkeypatch.setattr(
+        config_flow, "login_account", lambda *args, **kwargs: DummyAccount()
+    )
 
     with pytest.raises(config_flow.LoginError):
         asyncio.run(validate_input(hass, valid_user_input))
 
 
-def test_validate_input_accepts_czech_username(monkeypatch: pytest.MonkeyPatch, valid_user_input: dict[str, Any]) -> None:
+def test_validate_input_accepts_czech_username(
+    monkeypatch: pytest.MonkeyPatch, valid_user_input: dict[str, Any]
+) -> None:
     """The Czech backend accepts account names that are not email addresses."""
 
     class DummyAccount:
@@ -93,14 +107,18 @@ def test_validate_input_accepts_czech_username(monkeypatch: pytest.MonkeyPatch, 
             return "cz-123"
 
     czech_input = dict(valid_user_input, email="tenant-login", URL="cz_url")
-    monkeypatch.setattr(config_flow, "login_account", lambda *args, **kwargs: DummyAccount())
+    monkeypatch.setattr(
+        config_flow, "login_account", lambda *args, **kwargs: DummyAccount()
+    )
 
     result = asyncio.run(validate_input(DummyHass(), czech_input))
 
     assert result == {"title": "Ista cz-123 "}
 
 
-def test_login_account_uses_czech_client(monkeypatch: pytest.MonkeyPatch, valid_user_input: dict[str, Any]) -> None:
+def test_login_account_uses_czech_client(
+    monkeypatch: pytest.MonkeyPatch, valid_user_input: dict[str, Any]
+) -> None:
     """The selected URL must control which client implementation is created."""
 
     captured: dict[str, Any] = {}
@@ -119,7 +137,9 @@ def test_login_account_uses_czech_client(monkeypatch: pytest.MonkeyPatch, valid_
     assert captured["password"] == "secret"
 
 
-def test_validate_options_input_returns_no_errors(valid_user_input: dict[str, Any]) -> None:
+def test_validate_options_input_returns_no_errors(
+    valid_user_input: dict[str, Any],
+) -> None:
     """The option validation should accept the supported URL."""
 
     assert validate_options_input({"URL": "de_url"}) == {}

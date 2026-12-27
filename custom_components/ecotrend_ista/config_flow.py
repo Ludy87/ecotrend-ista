@@ -7,70 +7,67 @@ import copy
 import logging
 from typing import Any
 
+import probatio
+from pyecotrend_ista.exception_classes import LoginError, ServerError
+from pyecotrend_ista.pyecotrend_ista import PyEcotrendIsta
+import requests
+
 from homeassistant import config_entries, core
 from homeassistant.const import CONF_EMAIL, CONF_PASSWORD
 from homeassistant.data_entry_flow import FlowResult
-from homeassistant.helpers.selector import NumberSelector, NumberSelectorConfig, NumberSelectorMode
-from pyecotrend_ista.exception_classes import LoginError
-from pyecotrend_ista.pyecotrend_ista import PyEcotrendIsta
-import requests
-import voluptuous as vol
+from homeassistant.helpers.selector import (
+    NumberSelector,
+    NumberSelectorConfig,
+    NumberSelectorMode,
+    TextSelector,
+    TextSelectorConfig,
+    TextSelectorType,
+)
 
 from .const import CONF_MFA, CONF_UPDATE_INTERVAL, CONF_URL, DOMAIN, MANUFACTURER
-from .const_schema import DATA_SCHEMA_EMAIL, URL_SELECTORS
+from .const_schema import DATA_SCHEMA_EMAIL, URL_SELECTOR, URL_SELECTORS
 from .czech_client import CzechPyEcotrendIsta
 
 _LOGGER = logging.getLogger(__name__)
 
 
-@staticmethod
-@core.callback
-def login_account(hass: core.HomeAssistant, data: Mapping[str, Any], demo: bool = False) -> PyEcotrendIsta:
+def login_account(
+    hass: core.HomeAssistant, data: Mapping[str, Any], demo: bool = False
+) -> PyEcotrendIsta:
     """Log into an Ecotrend-Ista account and return an account instance."""
     del hass, demo
-    account_class = CzechPyEcotrendIsta if data.get(CONF_URL) == "cz_url" else PyEcotrendIsta
-    account = account_class(
+    account_class = (
+        CzechPyEcotrendIsta if data.get(CONF_URL) == "cz_url" else PyEcotrendIsta
+    )
+    return account_class(
         email=data.get(CONF_EMAIL, None),
         password=data.get(CONF_PASSWORD, None),
         totp=data.get(CONF_MFA, "").replace(" ", ""),
         session=requests.Session(),
     )
-    return account
 
 
-async def validate_input(hass: core.HomeAssistant, data: dict[str, Any]) -> dict[str, str]:
+async def validate_input(
+    hass: core.HomeAssistant, data: dict[str, Any]
+) -> dict[str, str]:
     """Validate the user input allows us to connect.
     Data has the keys from DATA_SCHEMA_EMAIL with values provided by the user.
     """  # noqa: D205
     if CONF_URL not in data or data[CONF_URL] not in URL_SELECTORS:
-        raise NotSupportedURL()
+        raise NotSupportedURL
 
     if data[CONF_URL] == "de_url":
         # pylint: disable=no-value-for-parameter
         try:
-            vol.Email()(data.get(CONF_EMAIL))
-        except vol.Invalid as error:
-            raise vol.Invalid(error) from error
+            probatio.Email()(data.get(CONF_EMAIL))
+        except probatio.Invalid as error:
+            raise probatio.Invalid(error) from error
     elif not str(data.get(CONF_EMAIL, "")).strip():
-        raise vol.Invalid("Username is required")
+        raise probatio.Invalid("Username is required")
 
     account = login_account(hass, data)
 
-    login_info = None
-    try:
-        login_info = await hass.async_add_executor_job(account.login)
-    except LoginError as error:
-        _LOGGER.error(error)
-        raise LoginError(error) from error
-    except requests.ConnectionError as error:
-        _LOGGER.error(error)
-        raise requests.ConnectionError from error
-    except requests.ReadTimeout as error:
-        _LOGGER.error(error)
-        raise requests.ReadTimeout from error
-    except requests.Timeout as error:
-        _LOGGER.error(error)
-        raise requests.Timeout from error
+    login_info = await hass.async_add_executor_job(account.login)
 
     return {
         "title": f"{MANUFACTURER} {account.get_support_code()} {'' if not login_info or login_info != 'Demo' else login_info}"
@@ -98,7 +95,9 @@ class IstaConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         """Handle the initial step."""
         return await self.async_step_german(user_input=user_input)
 
-    async def async_step_german(self, user_input: dict[str, Any] | None = None) -> FlowResult:
+    async def async_step_german(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
         """Handle the initial step."""
         errors: dict[str, str] = {}
         if user_input is not None:
@@ -114,13 +113,13 @@ class IstaConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 errors["base"] = "auth_inval"
             except NotSupportedURL:
                 errors["base"] = "not_allowed"
-            except vol.Invalid:
+            except probatio.Invalid:
                 errors["base"] = "no_email"
+            except requests.Timeout:
+                errors["base"] = "timeout_connect"
             except requests.ConnectionError:
                 errors["base"] = "cannot_connect"
-            except (requests.ReadTimeout, requests.Timeout):
-                errors["base"] = "timeout_connect"
-            except Exception:  # pylint: disable=broad-except
+            except Exception:  # noqa: BLE001
                 errors["base"] = "unknown"
 
             if info:
@@ -140,9 +139,79 @@ class IstaConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
         return self.async_show_form(
             step_id="german",
-            data_schema=vol.Schema(DATA_SCHEMA_EMAIL),
+            data_schema=probatio.Schema(DATA_SCHEMA_EMAIL),
             errors=errors,
             last_step=True,
+        )
+
+    async def async_step_reauth(self, entry_data: Mapping[str, Any]) -> FlowResult:
+        """Start reauthentication for an existing account."""
+        return await self.async_step_reauth_confirm()
+
+    async def async_step_reauth_confirm(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Validate replacement credentials for the existing account."""
+        return await self._async_account_update(
+            self._get_reauth_entry(), user_input, reconfigure=False
+        )
+
+    async def async_step_reconfigure(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Update the login portal for the existing account."""
+        return await self._async_account_update(
+            self._get_reconfigure_entry(), user_input, reconfigure=True
+        )
+
+    async def _async_account_update(
+        self,
+        entry: config_entries.ConfigEntry,
+        user_input: dict[str, Any] | None,
+        *,
+        reconfigure: bool,
+    ) -> FlowResult:
+        """Validate changes without changing the account identifier."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            data = dict(entry.data)
+            data[CONF_PASSWORD] = user_input[CONF_PASSWORD]
+            data[CONF_MFA] = user_input.get(CONF_MFA, "").replace(" ", "")
+            data[CONF_URL] = user_input.get(
+                CONF_URL, entry.options.get(CONF_URL, "de_url")
+            )
+            try:
+                await validate_input(self.hass, data)
+            except LoginError:
+                errors["base"] = "auth_inval"
+            except (requests.ConnectionError, requests.Timeout, ServerError) as _error:
+                errors["base"] = "cannot_connect"
+            except (NotSupportedURL, probatio.Invalid) as _error:
+                errors["base"] = "not_allowed"
+            else:
+                options = {**entry.options, CONF_URL: data.pop(CONF_URL)}
+                return self.async_update_reload_and_abort(
+                    entry, data_updates=data, options=options
+                )
+
+        schema: dict[Any, Any] = {
+            probatio.Required(CONF_PASSWORD): TextSelector(
+                TextSelectorConfig(type=TextSelectorType.PASSWORD)
+            ),
+            probatio.Optional(CONF_MFA, default=""): TextSelector(
+                TextSelectorConfig(type=TextSelectorType.TEXT)
+            ),
+        }
+        if reconfigure:
+            schema[
+                probatio.Required(
+                    CONF_URL, default=entry.options.get(CONF_URL, "de_url")
+                )
+            ] = URL_SELECTOR
+        return self.async_show_form(
+            step_id="reconfigure" if reconfigure else "reauth_confirm",
+            data_schema=probatio.Schema(schema),
+            errors=errors,
         )
 
     async def async_step_import(self, import_data: dict[str, Any]):
@@ -158,7 +227,9 @@ class IstaConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         import_data[CONF_URL] = "de_url"
         import_data[CONF_UPDATE_INTERVAL] = 24
         import_data[CONF_MFA] = ""
-        _LOGGER.debug("Starting import of sensor from configuration.yaml - %s", _import_data)
+        _LOGGER.debug(
+            "Starting import of sensor from configuration.yaml - %s", _import_data
+        )
         return await self.async_step_german(import_data)
 
 
@@ -174,17 +245,21 @@ def validate_options_input(user_input: dict[str, Any]) -> dict[str, str]:
 class IstaOptionsFlowHandler(config_entries.OptionsFlowWithConfigEntry):
     """Handle a option flow."""
 
-    async def async_step_init(self, user_input: dict[str, Any] | None = None) -> FlowResult:
+    async def async_step_init(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
         """Handle options flow."""
         options = self.options
         errors: dict[str, str] = {}
         current_url = options.get(CONF_URL, "de_url")
-        data_schema = vol.Schema(
+        data_schema = probatio.Schema(
             {
-                vol.Required(CONF_UPDATE_INTERVAL, default=options.get(CONF_UPDATE_INTERVAL, 24)): NumberSelector(
+                probatio.Required(
+                    CONF_UPDATE_INTERVAL, default=options.get(CONF_UPDATE_INTERVAL, 24)
+                ): NumberSelector(
                     NumberSelectorConfig(mode=NumberSelectorMode.SLIDER, min=1, max=24)
                 ),
-                # vol.Optional("dev_demo", default=options.get("dev_demo", False)): BooleanSelector(),
+                # probatio.Optional("dev_demo", default=options.get("dev_demo", False)): BooleanSelector(),
             }
         )
         if user_input is not None:
@@ -194,4 +269,6 @@ class IstaOptionsFlowHandler(config_entries.OptionsFlowWithConfigEntry):
             if not errors:
                 return self.async_create_entry(title="", data=updated_options)
 
-        return self.async_show_form(step_id="init", data_schema=data_schema, errors=errors, last_step=True)
+        return self.async_show_form(
+            step_id="init", data_schema=data_schema, errors=errors, last_step=True
+        )

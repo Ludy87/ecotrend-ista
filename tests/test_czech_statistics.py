@@ -100,9 +100,15 @@ def test_statistic_metadata_has_stable_id_and_volume_unit_class() -> None:
         "unit_class": "volume",
         "unit_of_measurement": "m³",
     }
-    assert czech_statistics._metadata("account", "warmwater", "m³", "cs")["name"] == ("ista EcoTrend Spotřeba teplé vody")
-    assert czech_statistics._metadata("account", "heating", "jednotek", "cs")["name"] == ("ista EcoTrend Spotřeba vytápění")
-    assert czech_statistics._metadata("account", "heating", "Dílků")["unit_class"] is None
+    assert czech_statistics._metadata("account", "warmwater", "m³", "cs")["name"] == (
+        "ista EcoTrend Spotřeba teplé vody"
+    )
+    assert czech_statistics._metadata("account", "heating", "jednotek", "cs")[
+        "name"
+    ] == ("ista EcoTrend Spotřeba vytápění")
+    assert (
+        czech_statistics._metadata("account", "heating", "Dílků")["unit_class"] is None
+    )
 
 
 def test_statistics_timestamp_stays_in_the_local_calendar_day(monkeypatch) -> None:
@@ -147,7 +153,9 @@ def test_async_sync_reimports_correction_and_future_sums(monkeypatch) -> None:
         def __init__(self, _hass: Any, _version: int, key: str) -> None:
             type(self).key = key
 
-        async def async_load(self) -> dict[str, Any]:  # NOSONAR - Fake mirrors Home Assistant's async Store API.
+        async def async_load(
+            self,
+        ) -> dict[str, Any]:  # NOSONAR - Fake mirrors Home Assistant's async Store API.
             return self.loaded
 
         async def async_save(  # NOSONAR - Fake mirrors Home Assistant's async Store API.
@@ -157,11 +165,15 @@ def test_async_sync_reimports_correction_and_future_sums(monkeypatch) -> None:
 
     imports: list[tuple[dict[str, Any], list[dict[str, Any]]]] = []
 
-    def capture_import(_hass: Any, metadata: dict[str, Any], statistics: list[dict[str, Any]]) -> None:
+    def capture_import(
+        _hass: Any, metadata: dict[str, Any], statistics: list[dict[str, Any]]
+    ) -> None:
         imports.append((metadata, statistics))
 
     monkeypatch.setattr(czech_statistics, "Store", FakeStore)
-    monkeypatch.setattr(czech_statistics, "async_add_external_statistics", capture_import)
+    monkeypatch.setattr(
+        czech_statistics, "async_add_external_statistics", capture_import
+    )
 
     asyncio.run(
         czech_statistics.async_sync_czech_statistics(

@@ -6,7 +6,11 @@ from datetime import date, datetime
 import re
 from typing import Any
 
-from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorStateClass
+from homeassistant.components.sensor import (
+    SensorDeviceClass,
+    SensorEntity,
+    SensorStateClass,
+)
 from homeassistant.const import UnitOfVolume
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.typing import StateType
@@ -148,24 +152,30 @@ def _available_consumption_types(data: dict[str, Any]) -> set[str]:
     meters = data.get("meters")
     if isinstance(meters, list):
         consumption_types.update(
-            str(meter["type"]) for meter in meters if isinstance(meter, dict) and meter.get("type") in _METER_TRANSLATION_KEYS
+            str(meter["type"])
+            for meter in meters
+            if isinstance(meter, dict) and meter.get("type") in _METER_TRANSLATION_KEYS
         )
 
     aggregates = data.get("aggregates")
     if isinstance(aggregates, dict):
         consumption_types.update(
-            consumption_type for consumption_type in aggregates if consumption_type in _METER_TRANSLATION_KEYS
+            consumption_type
+            for consumption_type in aggregates
+            if consumption_type in _METER_TRANSLATION_KEYS
         )
     return consumption_types
 
 
-def _meter_lookup(coordinator: IstaDataUpdateCoordinator) -> dict[tuple[str, str], dict[str, Any]]:
+def _meter_lookup(
+    coordinator: IstaDataUpdateCoordinator,
+) -> dict[tuple[str, str], dict[str, Any]]:
     """Return an O(1) meter lookup cached for the current coordinator payload."""
     meters = _czech_data(coordinator).get("meters", [])
     if not isinstance(meters, list):
         return {}
 
-    cache = getattr(coordinator, "_czech_meter_lookup_cache", None)
+    cache = getattr(coordinator, "czech_meter_lookup_cache", None)
     if isinstance(cache, tuple) and len(cache) == 2 and cache[0] is meters:
         return cache[1]
 
@@ -174,11 +184,13 @@ def _meter_lookup(coordinator: IstaDataUpdateCoordinator) -> dict[tuple[str, str
         for meter in meters
         if isinstance(meter, dict) and meter.get("id") is not None
     }
-    coordinator._czech_meter_lookup_cache = (meters, lookup)
+    coordinator.czech_meter_lookup_cache = meters, lookup
     return lookup
 
 
-class CzechEcotrendSensorEntity(CoordinatorEntity[IstaDataUpdateCoordinator], SensorEntity):
+class CzechEcotrendSensorEntity(
+    CoordinatorEntity[IstaDataUpdateCoordinator], SensorEntity
+):
     """Base class shared by Czech ista sensor entities."""
 
     _attr_has_entity_name = True
@@ -216,11 +228,14 @@ class CzechPhysicalMeterSensor(CzechEcotrendSensorEntity):
         self._attr_unique_id = f"{_unique_id_part(self._account_id)}_meter_{self._consumption_type}_{unique_meter_id}"
 
         meter_number = meter.get("meter_number")
-        detail = meter.get("room") or meter.get("label") or meter_number or self._meter_id
+        detail = (
+            meter.get("room") or meter.get("label") or meter_number or self._meter_id
+        )
         if meter_number and meter_number != detail:
             detail = f"{detail} ({meter_number})"
         self._uses_translated_heating_unit = (
-            self._consumption_type == "heating" and _unit(meter.get("unit"), self._consumption_type) == _HEATING_UNIT
+            self._consumption_type == "heating"
+            and _unit(meter.get("unit"), self._consumption_type) == _HEATING_UNIT
         )
         self._attr_translation_key = (
             _METER_TRANSLATION_KEYS[self._consumption_type]
@@ -234,7 +249,9 @@ class CzechPhysicalMeterSensor(CzechEcotrendSensorEntity):
     @property
     def _meter(self) -> dict[str, Any]:
         """Return the latest data for this physical meter."""
-        return _meter_lookup(self.coordinator).get((self._consumption_type, self._meter_id), {})
+        return _meter_lookup(self.coordinator).get(
+            (self._consumption_type, self._meter_id), {}
+        )
 
     @property
     def native_value(self) -> StateType:
@@ -282,9 +299,13 @@ class CzechAggregateSensor(CzechEcotrendSensorEntity):
         super().__init__(coordinator)
         self._consumption_type = consumption_type
         self._period = period
-        self._attr_unique_id = f"{_unique_id_part(self._account_id)}_{consumption_type}_{period}"
+        self._attr_unique_id = (
+            f"{_unique_id_part(self._account_id)}_{consumption_type}_{period}"
+        )
         aggregates = _czech_data(coordinator).get("aggregates", {})
-        initial_aggregate = aggregates.get(consumption_type, {}) if isinstance(aggregates, dict) else {}
+        initial_aggregate = (
+            aggregates.get(consumption_type, {}) if isinstance(aggregates, dict) else {}
+        )
         self._uses_translated_heating_unit = (
             consumption_type == "heating"
             and isinstance(initial_aggregate, dict)
@@ -328,7 +349,11 @@ class CzechAggregateSensor(CzechEcotrendSensorEntity):
         else:
             year = aggregate.get("monthly_year")
             month = aggregate.get("monthly_month")
-            latest_period = f"{year:04}-{month:02}" if isinstance(year, int) and isinstance(month, int) else None
+            latest_period = (
+                f"{year:04}-{month:02}"
+                if isinstance(year, int) and isinstance(month, int)
+                else None
+            )
         return _defined_attributes(
             {
                 "consumption_type": self._consumption_type,
@@ -365,7 +390,9 @@ class CzechDataFreshnessSensor(CzechEcotrendSensorEntity):
 
         return {
             consumption_type: (
-                _latest_data_date(aggregate) if isinstance((aggregate := aggregates.get(consumption_type)), dict) else None
+                _latest_data_date(aggregate)
+                if isinstance((aggregate := aggregates.get(consumption_type)), dict)
+                else None
             )
             for consumption_type in _available_consumption_types(data)
         }
@@ -386,9 +413,15 @@ class CzechDataFreshnessSensor(CzechEcotrendSensorEntity):
         return _defined_attributes(
             {
                 "delay_days": _data_delay_days(data_through),
-                "heating_data_through": dates.get("heating").isoformat() if dates.get("heating") else None,
-                "hot_water_data_through": dates.get("warmwater").isoformat() if dates.get("warmwater") else None,
-                "cold_water_data_through": dates.get("water").isoformat() if dates.get("water") else None,
+                "heating_data_through": dates.get("heating").isoformat()
+                if dates.get("heating")
+                else None,
+                "hot_water_data_through": dates.get("warmwater").isoformat()
+                if dates.get("warmwater")
+                else None,
+                "cold_water_data_through": dates.get("water").isoformat()
+                if dates.get("water")
+                else None,
             }
         )
 
@@ -403,7 +436,11 @@ def create_czech_sensor_entities(
     seen_meters: set[tuple[str, str]] = set()
     if isinstance(meters, list):
         for meter in meters:
-            if not isinstance(meter, dict) or meter.get("id") is None or meter.get("type") not in _METER_TRANSLATION_KEYS:
+            if (
+                not isinstance(meter, dict)
+                or meter.get("id") is None
+                or meter.get("type") not in _METER_TRANSLATION_KEYS
+            ):
                 continue
             meter_key = (str(meter["type"]), str(meter["id"]))
             if meter_key in seen_meters:
@@ -414,7 +451,10 @@ def create_czech_sensor_entities(
     available_types = _available_consumption_types(data)
     entities.extend(
         CzechAggregateSensor(coordinator, consumption_type, period, translation_key)
-        for (consumption_type, period), translation_key in _AGGREGATE_TRANSLATION_KEYS.items()
+        for (
+            consumption_type,
+            period,
+        ), translation_key in _AGGREGATE_TRANSLATION_KEYS.items()
         if consumption_type in available_types
     )
     entities.append(CzechDataFreshnessSensor(coordinator))

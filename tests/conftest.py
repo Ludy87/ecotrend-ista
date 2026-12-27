@@ -41,6 +41,18 @@ config_entries = _ensure_module("homeassistant.config_entries")
 config_entries.SOURCE_IMPORT = "import"
 
 
+class ConfigEntryAuthFailed(Exception):
+    """Authentication failure."""
+
+
+class ConfigEntryNotReady(Exception):
+    """Temporary setup failure."""
+
+
+config_entries.ConfigEntryAuthFailed = ConfigEntryAuthFailed
+config_entries.ConfigEntryNotReady = ConfigEntryNotReady
+
+
 class _BaseFlow:
     """Base class used for config and options flow stubs."""
 
@@ -48,16 +60,24 @@ class _BaseFlow:
         kwargs.pop("domain", None)
         super().__init_subclass__(**kwargs)
 
-    async def async_show_form(self, **kwargs: Any):  # pragma: no cover - helper for completeness
+    async def async_show_form(
+        self, **kwargs: Any
+    ):  # pragma: no cover - helper for completeness
         return kwargs
 
-    async def async_set_unique_id(self, _unique_id: str) -> None:  # pragma: no cover - helper for completeness
+    async def async_set_unique_id(
+        self, _unique_id: str
+    ) -> None:  # pragma: no cover - helper for completeness
         return None
 
-    def _abort_if_unique_id_configured(self) -> None:  # pragma: no cover - helper for completeness
+    def _abort_if_unique_id_configured(
+        self,
+    ) -> None:  # pragma: no cover - helper for completeness
         return None
 
-    def async_create_entry(self, **kwargs: Any) -> dict[str, Any]:  # pragma: no cover - helper for completeness
+    def async_create_entry(
+        self, **kwargs: Any
+    ) -> dict[str, Any]:  # pragma: no cover - helper for completeness
         return kwargs
 
 
@@ -182,7 +202,14 @@ helpers.device_registry = device_registry
 class RegistryEntry:
     """Simplified registry entry used during migration tests."""
 
-    def __init__(self, *, entity_id: str = "", unique_id: str = "", domain: str = "sensor", platform: str = "sensor") -> None:
+    def __init__(
+        self,
+        *,
+        entity_id: str = "",
+        unique_id: str = "",
+        domain: str = "sensor",
+        platform: str = "sensor",
+    ) -> None:
         """Store registry entry fields used by migration tests."""
         self.entity_id = entity_id
         self.unique_id = unique_id
@@ -193,13 +220,17 @@ class RegistryEntry:
 class _EntityRegistry:
     """Minimal entity registry implementation."""
 
-    def async_get_entity_id(self, _domain: str, _platform: str, _unique_id: str) -> None:
+    def async_get_entity_id(
+        self, _domain: str, _platform: str, _unique_id: str
+    ) -> None:
         return None
 
 
-async def async_migrate_entries(*_args: Any, **_kwargs: Any) -> None:  # pragma: no cover - behaviour not exercised
+async def async_migrate_entries(
+    *_args: Any, **_kwargs: Any
+) -> None:  # pragma: no cover - behaviour not exercised
     """Stand in for Home Assistant entity registry migration."""
-    return None
+    return
 
 
 def async_get(_hass: Any) -> _EntityRegistry:
@@ -353,11 +384,15 @@ class Store:  # pragma: no cover - replaced by statistics tests
         """Initialize empty in-memory storage."""
         self.data = None
 
-    async def async_load(self):  # NOSONAR - Stub mirrors Home Assistant's async Store API.
+    async def async_load(
+        self,
+    ):  # NOSONAR - Stub mirrors Home Assistant's async Store API.
         """Return no persisted data by default."""
         return self.data
 
-    async def async_save(self, data: Any) -> None:  # NOSONAR - Stub mirrors Home Assistant's async Store API.
+    async def async_save(
+        self, data: Any
+    ) -> None:  # NOSONAR - Stub mirrors Home Assistant's async Store API.
         """Store data in memory."""
         self.data = data
 
@@ -422,6 +457,13 @@ class LoginError(Exception):
 
 exception_classes.LoginError = LoginError
 
+
+class ServerError(Exception):
+    """Temporary server failure."""
+
+
+exception_classes.ServerError = ServerError
+
 helper_object_de = _ensure_module("pyecotrend_ista.helper_object_de")
 
 
@@ -466,7 +508,9 @@ class PyEcotrendIsta:  # pragma: no cover - replaced by tests when required
         """Return no consumption unit identifiers by default."""
         return []
 
-    def consum_raw(self, *_args: Any, **_kwargs: Any) -> dict[str, Any]:  # pragma: no cover - not used
+    def consum_raw(
+        self, *_args: Any, **_kwargs: Any
+    ) -> dict[str, Any]:  # pragma: no cover - not used
         """Return an empty raw consumption payload."""
         return {}
 
@@ -479,7 +523,7 @@ pyecotrend_ista.pyecotrend_ista = py_module
 
 
 # Provide a light-weight voluptuous substitute used by the integration during imports.
-voluptuous = _ensure_module("voluptuous")
+voluptuous = _ensure_module("probatio")
 
 
 class Invalid(Exception):
@@ -497,17 +541,23 @@ def Email():
     return _validator
 
 
-def Schema(schema: Any, **_kwargs: Any) -> Any:  # pragma: no cover - behaviour not required for tests
+def Schema(
+    schema: Any, **_kwargs: Any
+) -> Any:  # pragma: no cover - behaviour not required for tests
     """Return the supplied schema unchanged."""
     return schema
 
 
-def Required(key: Any, default: Any | None = None) -> Any:  # pragma: no cover - helper for schema construction
+def Required(
+    key: Any, default: Any | None = None
+) -> Any:  # pragma: no cover - helper for schema construction
     """Return a required schema key."""
     return key
 
 
-def Optional(key: Any, default: Any | None = None) -> Any:  # pragma: no cover - helper for schema construction
+def Optional(
+    key: Any, default: Any | None = None
+) -> Any:  # pragma: no cover - helper for schema construction
     """Return an optional schema key."""
     return key
 
@@ -535,7 +585,11 @@ voluptuous.ALLOW_EXTRA = object()
 requests = _ensure_module("requests")
 
 
-class Timeout(Exception):
+class RequestException(Exception):
+    """Base request failure."""
+
+
+class Timeout(RequestException):
     """Placeholder timeout exception."""
 
 
@@ -543,7 +597,7 @@ class ReadTimeout(Timeout):
     """Placeholder read timeout exception."""
 
 
-class ConnectionError(Exception):
+class ConnectionError(RequestException):
     """Placeholder connection error exception."""
 
 
@@ -556,6 +610,7 @@ class Session:  # pragma: no cover - only used for instantiation
         self.kwargs = kwargs
 
 
+requests.RequestException = RequestException
 requests.Session = Session
 requests.Timeout = Timeout
 requests.ReadTimeout = ReadTimeout

@@ -1,0 +1,8 @@
+# Home Assistant 2026.12.3 test environment (Python 3.14.10 / 3.15)
+homeassistant==2026.12.3
+pytest==9.2.0
+pytest-asyncio==1.5.0
+ruff==0.17.5
+pyecotrend_ista==3.4.0
+pyotp==2.10.0
+marshmallow-enum==1.5.1

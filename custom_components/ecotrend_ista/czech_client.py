@@ -107,7 +107,9 @@ def _dotnet_timestamp(value: datetime) -> str:
     return f"{value.month}/{value.day}/{value.year} {hour}:{value.minute:02}:{value.second:02} {suffix}"
 
 
-def _login_proofs(username: str, password: str, now: datetime | None = None) -> tuple[str, str]:
+def _login_proofs(
+    username: str, password: str, now: datetime | None = None
+) -> tuple[str, str]:
     """Build the two encrypted form values required by the current Czech login endpoint."""
     # SHA-1 is part of the provider's legacy PBKDF2 wire protocol here. This
     # derivation does not store passwords or provide transport security (TLS does).
@@ -129,7 +131,10 @@ def _login_proofs(username: str, password: str, now: datetime | None = None) -> 
         padded = padder.update(f"{value}_{timestamp}".encode()) + padder.finalize()
         # The fixed CBC framing is likewise mandated by the provider's request
         # format; changing its mode or IV would make the login proof invalid.
-        encryptor = Cipher(algorithms.AES(key), modes.CBC(initialization_vector)).encryptor()  # NOSONAR
+        encryptor = Cipher(
+            algorithms.AES(key),
+            modes.CBC(initialization_vector),  # NOSONAR - required by ista protocol
+        ).encryptor()
         encrypted = encryptor.update(padded) + encryptor.finalize()
         return "".join(f"_{byte}" for byte in encrypted)
 
@@ -146,10 +151,12 @@ def _parse_reading_date(value: Any) -> datetime | None:
     raw = value.strip()
     dotnet_match = _DOTNET_DATE.match(raw)
     if dotnet_match:
-        return datetime.fromtimestamp(int(dotnet_match.group("milliseconds")) / 1000, tz=UTC)
+        return datetime.fromtimestamp(
+            int(dotnet_match.group("milliseconds")) / 1000, tz=UTC
+        )
 
     try:
-        return datetime.fromisoformat(raw.replace("Z", "+00:00"))
+        return datetime.fromisoformat(raw)
     except ValueError:
         pass
 
@@ -217,7 +224,7 @@ def _decimal_string(value: Decimal) -> str | None:
 
     try:
         result = format(value, "f")
-    except (InvalidOperation, ValueError):
+    except (InvalidOperation, ValueError) as _error:
         return None
     if "." in result:
         result = result.rstrip("0").rstrip(".")
@@ -229,7 +236,10 @@ def _identifier_string(value: Any) -> str:
     if isinstance(value, str):
         return value.strip()
     decimal_value = _as_decimal(value)
-    if decimal_value is not None and (decimal_text := _decimal_string(decimal_value)) is not None:
+    if (
+        decimal_value is not None
+        and (decimal_text := _decimal_string(decimal_value)) is not None
+    ):
         return decimal_text
     return str(value)
 
@@ -237,7 +247,9 @@ def _identifier_string(value: Any) -> str:
 def _account_identifier(username: str, instance_id: Any) -> str:
     """Return a stable account identifier without exposing the login name."""
     login_hash = hashlib.sha256(username.strip().casefold().encode()).hexdigest()[:12]
-    instance_part = re.sub(r"[^a-z0-9]+", "-", _identifier_string(instance_id).casefold()).strip("-")
+    instance_part = re.sub(
+        r"[^a-z0-9]+", "-", _identifier_string(instance_id).casefold()
+    ).strip("-")
     return f"cz-{instance_part}-{login_hash}" if instance_part else f"cz-{login_hash}"
 
 
@@ -267,7 +279,11 @@ def _classify_meter(meter: dict[str, Any], meter_type: str) -> str | None:
         ("tepl" in normalized or "hot water" in normalized) and "vod" in normalized
     ):
         return "warmwater"
-    if compact_type in {"cw", "coldwater", "water"} or "studen" in normalized or "cold water" in normalized:
+    if (
+        compact_type in {"cw", "coldwater", "water"}
+        or "studen" in normalized
+        or "cold water" in normalized
+    ):
         return "water"
     if compact_type in {"heat", "heating", "hca", "energy"} or any(
         label in normalized for label in ("teplo", "topen", "heat", "radiator")
@@ -311,13 +327,17 @@ def _normalized_meter(
     """Normalize one physical meter to the Home Assistant payload shape."""
     reading_date = _parse_reading_date(_value_case_insensitive(meter, "Reading_date"))
     last_reading = _as_decimal(_value_case_insensitive(meter, "Last_Meter_Reading"))
-    last_consumption = _as_decimal(_value_case_insensitive(meter, "Last_Meter_Consumption"))
+    last_consumption = _as_decimal(
+        _value_case_insensitive(meter, "Last_Meter_Consumption")
+    )
     return {
         "id": _meter_identifier(meter, meter_type, index),
         "type": sensor_type,
         "meter_type": meter_type,
         "meter_number": str(_value_case_insensitive(meter, "METER_NO", "") or ""),
-        "installation_number": _identifier_string(_value_case_insensitive(meter, "INST_NO", "") or ""),
+        "installation_number": _identifier_string(
+            _value_case_insensitive(meter, "INST_NO", "") or ""
+        ),
         "room": str(_value_case_insensitive(meter, "ROOM_DESCR", "") or ""),
         "label": str(
             _value_case_insensitive(
@@ -328,9 +348,13 @@ def _normalized_meter(
             or ""
         ),
         "category": str(_value_case_insensitive(meter, "METCAT_LABEL", "") or ""),
-        "unit": _normalize_unit(_value_case_insensitive(meter, "Unit", ""), sensor_type),
+        "unit": _normalize_unit(
+            _value_case_insensitive(meter, "Unit", ""), sensor_type
+        ),
         "value": _decimal_string(last_reading) if last_reading is not None else None,
-        "last_consumption": _decimal_string(last_consumption) if last_consumption is not None else None,
+        "last_consumption": _decimal_string(last_consumption)
+        if last_consumption is not None
+        else None,
         "reading_date": reading_date.isoformat() if reading_date is not None else None,
         "activation_date": _value_case_insensitive(meter, "Activation_date"),
         "deactivation_date": _value_case_insensitive(meter, "Deactivation_date"),
@@ -348,7 +372,9 @@ def _normalized_meters(meters: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return normalized
 
 
-def _supported_meter_types(meters: list[dict[str, Any]]) -> dict[str, tuple[str, dict[str, Any]]]:
+def _supported_meter_types(
+    meters: list[dict[str, Any]],
+) -> dict[str, tuple[str, dict[str, Any]]]:
     """Return the first bounded set of unique supported provider meter types."""
     meter_types: dict[str, tuple[str, dict[str, Any]]] = {}
     for meter in meters:
@@ -443,7 +469,9 @@ def _merge_daily_reading(
 
     current["value"] += value
     if cumulative_value is not None:
-        current["cumulative_value"] = (current["cumulative_value"] or Decimal("0")) + cumulative_value
+        current["cumulative_value"] = (
+            current["cumulative_value"] or Decimal(0)
+        ) + cumulative_value
 
 
 def _daily_history(
@@ -461,7 +489,9 @@ def _daily_history(
             {
                 "date": day.isoformat(),
                 "value": _decimal_string(value),
-                "cumulative_value": _decimal_string(cumulative_value) if cumulative_value is not None else None,
+                "cumulative_value": _decimal_string(cumulative_value)
+                if cumulative_value is not None
+                else None,
             }
         )
         monthly_values[(day.year, day.month)] += value
@@ -491,10 +521,14 @@ def _aggregate_summary(
 
 def _build_aggregates(
     grouped_daily: dict[str, dict[date, dict[str, Any]]],
-) -> tuple[dict[str, dict[str, Any]], dict[tuple[int, int], dict[str, tuple[Decimal, str]]]]:
+) -> tuple[
+    dict[str, dict[str, Any]], dict[tuple[int, int], dict[str, tuple[Decimal, str]]]
+]:
     """Build sensor aggregates and the reusable consumption history."""
     aggregates: dict[str, dict[str, Any]] = {}
-    monthly_consumptions: dict[tuple[int, int], dict[str, tuple[Decimal, str]]] = defaultdict(dict)
+    monthly_consumptions: dict[tuple[int, int], dict[str, tuple[Decimal, str]]] = (
+        defaultdict(dict)
+    )
     for sensor_type, values_by_day in grouped_daily.items():
         daily, monthly_values, unit = _daily_history(values_by_day)
         monthly = [
@@ -533,7 +567,10 @@ def _consumption_history(
     return [
         {
             "date": {"month": month, "year": year},
-            "readings": [_consumption_reading(sensor_type, value, unit) for sensor_type, (value, unit) in values.items()],
+            "readings": [
+                _consumption_reading(sensor_type, value, unit)
+                for sensor_type, (value, unit) in values.items()
+            ],
         }
         for (year, month), values in sorted(grouped.items(), reverse=True)
     ]
@@ -547,7 +584,11 @@ def _monthly_reading(
     """Parse one in-range monthly provider reading."""
     if not isinstance(reading, dict):
         return None
-    reading_date = _parse_reading_date(_value_case_insensitive(reading, "Date", _value_case_insensitive(reading, "Name")))
+    reading_date = _parse_reading_date(
+        _value_case_insensitive(
+            reading, "Date", _value_case_insensitive(reading, "Name")
+        )
+    )
     value = _as_decimal(_value_case_insensitive(reading, "Value"))
     if reading_date is None or value is None:
         return None
@@ -635,8 +676,10 @@ class CzechPyEcotrendIsta(PyEcotrendIsta):
         )
         if response.status_code in (400, 401):
             try:
-                error = response.json().get("error_description", "Invalid username or password")
-            except (ValueError, AttributeError):
+                error = response.json().get(
+                    "error_description", "Invalid username or password"
+                )
+            except (ValueError, AttributeError) as _error:
                 error = "Invalid username or password"
             raise LoginError(error)
         response.raise_for_status()
@@ -703,7 +746,9 @@ class CzechPyEcotrendIsta(PyEcotrendIsta):
         if isinstance(meters, dict):
             meters = _value_case_insensitive(meters, "meters", [])
         if not isinstance(meters, list):
-            _LOGGER.warning("Unexpected Czech ista meter response: %s", type(meters).__name__)
+            _LOGGER.warning(
+                "Unexpected Czech ista meter response: %s", type(meters).__name__
+            )
             return []
         return [meter for meter in meters if isinstance(meter, dict)]
 
@@ -748,7 +793,9 @@ class CzechPyEcotrendIsta(PyEcotrendIsta):
                 if parsed is None:
                     continue
                 day, value, cumulative_value = parsed
-                _merge_daily_reading(grouped, sensor_type, day, value, cumulative_value, unit)
+                _merge_daily_reading(
+                    grouped, sensor_type, day, value, cumulative_value, unit
+                )
         return grouped
 
     def _monthly_groups(
@@ -758,7 +805,9 @@ class CzechPyEcotrendIsta(PyEcotrendIsta):
         end: date,
     ) -> dict[tuple[int, int], dict[str, tuple[Decimal, str]]]:
         """Load, validate and group monthly readings for supported meter types."""
-        grouped: dict[tuple[int, int], dict[str, tuple[Decimal, str]]] = defaultdict(dict)
+        grouped: dict[tuple[int, int], dict[str, tuple[Decimal, str]]] = defaultdict(
+            dict
+        )
         for meter_type, (sensor_type, meter) in meter_types.items():
             series = _reading_series(
                 self._get_readings(meter_type, start, end),
@@ -783,7 +832,7 @@ class CzechPyEcotrendIsta(PyEcotrendIsta):
         if not self._meters:
             self._meters = self._get_meters()
 
-        today = date.today()
+        today = datetime.now(UTC).astimezone().date()
         start = _add_months(today, -12)
         meter_types = _supported_meter_types(self._meters)
         grouped_daily = self._daily_groups(meter_types, start, today)
@@ -806,7 +855,7 @@ class CzechPyEcotrendIsta(PyEcotrendIsta):
         if not self._meters:
             self._meters = self._get_meters()
 
-        today = date.today()
+        today = datetime.now(UTC).astimezone().date()
         start = _add_months(today, -12)
         meter_types = _supported_meter_types(self._meters)
         grouped = self._monthly_groups(meter_types, start, today)

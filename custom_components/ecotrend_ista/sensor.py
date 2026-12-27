@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-import datetime
 import logging
 from typing import Any, cast
+
+from pyecotrend_ista.pyecotrend_ista import PyEcotrendIsta
 
 from homeassistant.components.sensor import RestoreSensor, SensorEntity
 from homeassistant.config_entries import ConfigEntry
@@ -15,8 +16,6 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.typing import StateType
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
-from pyecotrend_ista.helper_object_de import CustomRaw
-from pyecotrend_ista.pyecotrend_ista import PyEcotrendIsta
 
 from .const import (
     CONF_TYPE_HEATING_CUSTOM,
@@ -40,7 +39,12 @@ class EcotrendBaseEntityV3(CoordinatorEntity[IstaDataUpdateCoordinator], Restore
 
     _attr_force_update = False
 
-    def __init__(self, coordinator: IstaDataUpdateCoordinator, controller: PyEcotrendIsta, uuid: str) -> None:
+    def __init__(
+        self,
+        coordinator: IstaDataUpdateCoordinator,
+        controller: PyEcotrendIsta,
+        uuid: str,
+    ) -> None:
         """Initialize the ista EcoTrend Version 3 base entity."""
         super().__init__(coordinator)
         self._attr_attribution = f"Data provided by {URL_SELECTORS.get(self.coordinator.config_entry.options.get(CONF_URL))}"
@@ -61,15 +65,15 @@ class EcotrendBaseEntityV3(CoordinatorEntity[IstaDataUpdateCoordinator], Restore
         await super().async_added_to_hass()
         if state := await self.async_get_last_sensor_data():
             self._attr_native_value = cast(float, state.native_value)
-        self._unsub_dispatchers.append(async_dispatcher_connect(self.hass, TRACKER_UPDATE_STR, self.update))
+        self._unsub_dispatchers.append(
+            async_dispatcher_connect(self.hass, TRACKER_UPDATE_STR, self.update)
+        )
 
     async def async_will_remove_from_hass(self) -> None:
         """Clean up before removing the entity."""
         for unsub in self._unsub_dispatchers[:]:
             unsub()
             self._unsub_dispatchers.remove(unsub)
-        _LOGGER.debug("When entity is remove on hass")
-        await self.hass.async_add_executor_job(self.coordinator.controller.logout)
         self._unsub_dispatchers = []
 
     async def update(self):
@@ -95,43 +99,61 @@ class EcotrendSensorV3(EcotrendBaseEntityV3, SensorEntity):
         if not last:
             return
 
-        self._attr_name: str = f"{description.key}_{self.uuid}".replace("_", " ").title()
+        self._attr_name: str = f"{description.key}_{self.uuid}".replace(
+            "_", " "
+        ).title()
         self._attr_unique_id = f"{description.key}_{self.uuid}"
         self.consum_value = last.get(description.data_type)
         if description.costs_or_cosums == "costs":
-            self._attr_native_unit_of_measurement = last.get("unit", None)  # Währung
+            self._attr_native_unit_of_measurement = last.get("unit")  # Währung
         elif description.key == CONF_TYPE_WATER_CUSTOM:
-            self._attr_native_unit_of_measurement = last.get("w", None)  # (Kalt-)Wasser
+            self._attr_native_unit_of_measurement = last.get("w")  # (Kalt-)Wasser
         elif description.key == CONF_TYPE_HEATING_CUSTOM:
-            self._attr_native_unit_of_measurement = last.get("h", None)  # Heizung
+            self._attr_native_unit_of_measurement = last.get("h")  # Heizung
 
-        # pylint: disable=logging-fstring-interpolation
-        if hasattr(self, "_attr_native_unit_of_measurement"):
-            _LOGGER.debug(f"{description.data_type} {self.consum_value} {self._attr_native_unit_of_measurement}")  # noqa: G004
-        elif hasattr(self, "unit_of_measurement"):
-            _LOGGER.debug(f"{description.data_type} {self.consum_value} {self.unit_of_measurement}")  # noqa: G004
+        _LOGGER.debug(
+            "Sensor %s value %s unit %s",
+            description.data_type,
+            self.consum_value,
+            getattr(self, "_attr_native_unit_of_measurement", None),
+        )
 
     @property
     def native_value(self) -> StateType:
         """Return the native value of the sensor."""
-        return self.consum_value
+        raw = (self.coordinator.data or {}).get(self.uuid)
+        if raw is None:
+            return None
+        payload = raw.to_dict()
+        if self.entity_description.costs_or_cosums == "costs":
+            key = "last_costs"
+        elif self.entity_description.key in (
+            "warmwater_custom",
+            "water_custom",
+            "heating_custom",
+        ):
+            key = "last_custom_value"
+        else:
+            key = "last_value"
+        return (payload.get(key) or {}).get(self.entity_description.data_type)
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         """Return the extra state attributes of the sensor."""
         data = super().extra_state_attributes or {}
-        if self.coordinator.data[self.uuid]:
+        if self.coordinator.data and self.coordinator.data.get(self.uuid):
             return dict(data, **self.coordinator.data[self.uuid].to_dict())
-        return dict(data, **{})
+        return dict(data)
 
 
-async def async_setup_entry(
-    hass: HomeAssistant,
+# Home Assistant requires the asynchronous platform setup signature.
+async def async_setup_entry(  # NOSONAR
+    _hass: HomeAssistant,
     config_entry: ConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up the ista EcoTrend Version 3 sensors from the config entry."""
-    coordinator: IstaDataUpdateCoordinator = hass.data[DOMAIN][config_entry.entry_id]
+    coordinator: IstaDataUpdateCoordinator = config_entry.runtime_data
 
     if config_entry.options.get(CONF_URL) == "cz_url":
         async_add_entities(create_czech_sensor_entities(coordinator))
@@ -139,20 +161,11 @@ async def async_setup_entry(
 
     controller = coordinator.controller
 
+    entities: list = []
     for uuid in controller.get_uuids():
-        entities: list = []
-        consum_raw: CustomRaw = CustomRaw.from_dict(
-            await hass.async_add_executor_job(
-                controller.consum_raw,
-                [
-                    datetime.datetime.now().year,
-                    datetime.datetime.now().year - 1,
-                ],
-                None,
-                True,
-                uuid,
-            )
-        )
+        consum_raw = (coordinator.data or {}).get(uuid)
+        if consum_raw is None:
+            continue
         consum_dict = consum_raw.to_dict()
         last_value = consum_dict.get("last_value", None)
         last_custom_value = consum_dict.get("last_custom_value", None)
@@ -164,14 +177,21 @@ async def async_setup_entry(
             for consum_type in consum_raw.consum_types:
                 if descr.data_type != consum_type:
                     continue
-                if descr.costs_or_cosums == "consums" and (last_value or last_custom_value):
+                if descr.costs_or_cosums == "consums" and (
+                    last_value or last_custom_value
+                ):
                     entities.append(
                         EcotrendSensorV3(
                             coordinator,
                             controller,
                             (
                                 last_custom_value
-                                if descr.key in ("warmwater_custom", "water_custom", "heating_custom")
+                                if descr.key
+                                in (
+                                    "warmwater_custom",
+                                    "water_custom",
+                                    "heating_custom",
+                                )
                                 else last_value
                             ),
                             descr,

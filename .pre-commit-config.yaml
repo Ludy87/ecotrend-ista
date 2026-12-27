@@ -12,12 +12,11 @@ ci:
 
 repos:
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.15.17
+    rev: v0.17.5
     hooks:
-      - id: ruff
+      - id: ruff-check
         args:
           - --fix
-          - --line-length=127
       - id: ruff-format
         files: ^((custom_components|script|tests)/.+)?[^/]+\.py$
   - repo: https://github.com/codespell-project/codespell

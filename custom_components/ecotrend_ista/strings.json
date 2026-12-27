@@ -3,7 +3,9 @@
     "abort": {
       "already_configured": "[%key:common::config_flow::abort::already_configured%]",
       "missing_configuration": "[%key:common::config_flow::abort::oauth2_missing_configuration%]",
-      "single_instance_allowed": "[%key:common::config_flow::abort::single_instance_allowed%]"
+      "single_instance_allowed": "[%key:common::config_flow::abort::single_instance_allowed%]",
+      "reauth_successful": "Reauthenticate account",
+      "reconfigure_successful": "Reconfigure account"
     },
     "create_entry": {
       "default": "[%key:common::config_flow::create_entry::default%]"
@@ -27,6 +29,21 @@
         },
         "description": "[%key:common::config_flow::german::description%]",
         "title": "[%key:common::config_flow::german::title%]"
+      },
+      "reauth_confirm": {
+        "title": "Reauthenticate account",
+        "data": {
+          "password": "Password",
+          "mfa_code": "Two-factor authentication code"
+        }
+      },
+      "reconfigure": {
+        "title": "Reconfigure account",
+        "data": {
+          "password": "Password",
+          "mfa_code": "Two-factor authentication code",
+          "URL": "Login URL"
+        }
       }
     }
   },
