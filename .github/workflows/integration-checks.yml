@@ -30,7 +30,9 @@ jobs:
           python-version: ${{ matrix.python-version }}
       # Some upstream packages do not publish wheels for these targets yet.
       - name: Install locked dependencies
-        run: python -m pip install --require-hashes --only-binary=:all: --no-binary=${{ matrix.source-packages }} -r ${{ matrix.lock }}
+        run: >-
+          python -m pip install --require-hashes --only-binary=:all:
+          --no-binary=${{ matrix.source-packages }} -r ${{ matrix.lock }}
       - run: ruff check custom_components/ecotrend_ista tests
       - run: ruff format --check custom_components/ecotrend_ista tests
       - run: python -m pytest -q
