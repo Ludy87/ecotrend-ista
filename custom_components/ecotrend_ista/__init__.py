@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 
-import voluptuous as vol
+import probatio
 
 from homeassistant import config_entries
 from homeassistant.config_entries import ConfigEntry
@@ -22,9 +22,9 @@ PLATFORMS = [Platform.SENSOR]
 _LOGGER = logging.getLogger(__name__)
 
 
-CONFIG_SCHEMA = vol.Schema(
-    {DOMAIN: vol.Schema(DEFAULT_DATA_SCHEMA)},
-    extra=vol.ALLOW_EXTRA,
+CONFIG_SCHEMA = probatio.Schema(
+    {DOMAIN: probatio.Schema(DEFAULT_DATA_SCHEMA)},
+    extra=probatio.ALLOW_EXTRA,
 )
 
 
@@ -81,9 +81,13 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     return unload_ok
 
 
-async def options_update_listener(hass: HomeAssistant, config_entry: ConfigEntry) -> None:
+async def options_update_listener(
+    hass: HomeAssistant, config_entry: ConfigEntry
+) -> None:
     """Handle options update."""
-    _LOGGER.debug("Configuration options updated, reloading ista EcoTrend 3 integration")
+    _LOGGER.debug(
+        "Configuration options updated, reloading ista EcoTrend 3 integration"
+    )
     await hass.config_entries.async_reload(config_entry.entry_id)
 
 
@@ -101,15 +105,27 @@ async def _async_migrate_entries(
         if support_code in str(entry.unique_id):
             # heating_custom_{support_code} old
             # heating_custom_{new_uid} new
-            new_unique_id = str(entry.unique_id).replace(support_code, new_uid).replace("-", "_").replace(" ", "_").lower()
+            new_unique_id = (
+                str(entry.unique_id)
+                .replace(support_code, new_uid)
+                .replace("-", "_")
+                .replace(" ", "_")
+                .lower()
+            )
             _LOGGER.debug(
                 "change unique_id - entity: '%s' unique_id from '%s' to '%s'",
                 entry.entity_id,
                 entry.unique_id,
                 new_unique_id,
             )
-            if existing_entity_id := entity_registry.async_get_entity_id(entry.domain, entry.platform, new_unique_id):
-                _LOGGER.debug("Cannot change unique_id to '%s', already exists for '%s'", new_unique_id, existing_entity_id)
+            if existing_entity_id := entity_registry.async_get_entity_id(
+                entry.domain, entry.platform, new_unique_id
+            ):
+                _LOGGER.debug(
+                    "Cannot change unique_id to '%s', already exists for '%s'",
+                    new_unique_id,
+                    existing_entity_id,
+                )
                 return None
             return {"new_unique_id": new_unique_id}
         return None

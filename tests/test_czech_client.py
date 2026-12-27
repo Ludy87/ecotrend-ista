@@ -162,7 +162,9 @@ class FakeSession:
                     "readingsList": {
                         "Value": {
                             "Unit": "Dílků",
-                            "Readings": [{"Date": "2026-07-01T00:00:00", "Value": "8,5"}],
+                            "Readings": [
+                                {"Date": "2026-07-01T00:00:00", "Value": "8,5"}
+                            ],
                         }
                     }
                 }
@@ -195,7 +197,9 @@ class FakeSession:
                     "readingsList": {
                         "Value": {
                             "Unit": "m3",
-                            "Readings": [{"Date": "2026-07-01T00:00:00", "Value": "0,75"}],
+                            "Readings": [
+                                {"Date": "2026-07-01T00:00:00", "Value": "0,75"}
+                            ],
                         }
                     }
                 }
@@ -332,11 +336,20 @@ def test_login_and_normalize_readings() -> None:
     assert token_form["username"] == "tenant-login"
     assert client.access_token == "access-token"
     assert client.get_uuids() == [_account_identifier("tenant-login", 42)]
-    assert all(headers == {"Authorization": "bearer access-token"} for _, headers in session.get_calls)
-    assert all(url == CZECH_METERS_URL or url.startswith(f"{CZECH_READING_URL}/") for url, _ in session.get_calls)
+    assert all(
+        headers == {"Authorization": "bearer access-token"}
+        for _, headers in session.get_calls
+    )
+    assert all(
+        url == CZECH_METERS_URL or url.startswith(f"{CZECH_READING_URL}/")
+        for url, _ in session.get_calls
+    )
     assert all("/2/" in url for url, _ in session.get_calls if url != CZECH_METERS_URL)
 
-    readings = {reading["type"]: reading for reading in consumption_data["consumptions"][0]["readings"]}
+    readings = {
+        reading["type"]: reading
+        for reading in consumption_data["consumptions"][0]["readings"]
+    }
     assert readings["heating"]["value"] == "8.5"
     assert readings["heating"]["unit"] == "jednotek"
     assert readings["warmwater"]["value"] == "0.75"
@@ -355,7 +368,13 @@ def test_home_assistant_data_exposes_five_meters_and_aggregate_periods() -> None
     home_data = client.get_home_assistant_data()
 
     assert len(home_data["meters"]) == 5
-    assert [meter["id"] for meter in home_data["meters"]] == ["101", "102", "103", "201", "202"]
+    assert [meter["id"] for meter in home_data["meters"]] == [
+        "101",
+        "102",
+        "103",
+        "201",
+        "202",
+    ]
     assert [meter["type"] for meter in home_data["meters"]] == [
         "heating",
         "heating",
@@ -379,13 +398,23 @@ def test_home_assistant_data_exposes_five_meters_and_aggregate_periods() -> None
         "cumulative_value": "22",
     }
 
-    daily_urls = [url for url, _headers in session.get_calls if url.startswith(f"{CZECH_READING_URL}/") and "/4/" in url]
+    daily_urls = [
+        url
+        for url, _headers in session.get_calls
+        if url.startswith(f"{CZECH_READING_URL}/") and "/4/" in url
+    ]
     assert len(daily_urls) == 3
     assert sum(url.endswith("/hca") for url in daily_urls) == 1
 
     monthly_data = client.get_consumption_data()
-    assert not any(url.startswith(f"{CZECH_READING_URL}/") and "/2/" in url for url, _headers in session.get_calls)
-    monthly_readings = {reading["type"]: reading for reading in monthly_data["consumptions"][0]["readings"]}
+    assert not any(
+        url.startswith(f"{CZECH_READING_URL}/") and "/2/" in url
+        for url, _headers in session.get_calls
+    )
+    monthly_readings = {
+        reading["type"]: reading
+        for reading in monthly_data["consumptions"][0]["readings"]
+    }
     assert monthly_readings["heating"]["value"] == "4"
     assert monthly_readings["warmwater"]["value"] == "0.3"
     assert monthly_readings["water"]["value"] == "3"

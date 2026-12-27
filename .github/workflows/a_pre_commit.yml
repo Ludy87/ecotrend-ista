@@ -39,17 +39,17 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: 3.13
+          python-version: '3.14'
       - name: Set up git config
         run: |
           git config --global user.email "GitHub Action <action@github.com>"
           git config --global user.name "GitHub Action <action@github.com>"
       - name: Install Dependencies
         run: |
-          pip install pre-commit==4.3.0
+          pip install prek==0.5.11
       - name: Run pre-commit and git add
         run: |
-          pre-commit run -c .pre-commit-config.yaml || true
+          prek run --all-files -c .pre-commit-config.yaml || true
           git add .
           git diff --staged --quiet || git commit -m ":file_folder: pre-commit
           > Made via .github/workflows/a_pre_commit.yml" || echo "pre-commit: no changes"

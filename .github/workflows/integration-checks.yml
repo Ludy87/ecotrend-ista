@@ -1,0 +1,30 @@
+name: Integration checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ['3.14.10', '3.15']
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5acf81d864b9806c4678c61a1
+        with:
+          python-version: ${{ matrix.python-version }}
+      - run: python -m pip install -r requirements-dev.txt
+      - run: ruff check custom_components/ecotrend_ista tests
+      - run: ruff format --check custom_components/ecotrend_ista tests
+      - run: python -m pytest -q
+      - name: Import integration with real Home Assistant dependencies
+        run: python -P -c "import homeassistant; import sys; sys.path.append('.'); import custom_components.ecotrend_ista.config_flow; import custom_components.ecotrend_ista.sensor"

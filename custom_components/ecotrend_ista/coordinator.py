@@ -2,20 +2,24 @@
 
 from __future__ import annotations
 
-import datetime
-from datetime import timedelta
+from datetime import datetime, timedelta
 import json
 import logging
-import os
+from pathlib import Path
 from typing import Any
 
-from homeassistant.config_entries import ConfigEntry, ConfigEntryAuthFailed, ConfigEntryNotReady
-from homeassistant.core import HomeAssistant
-from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from pyecotrend_ista.exception_classes import LoginError, ServerError
 from pyecotrend_ista.helper_object_de import CustomRaw
 from pyecotrend_ista.pyecotrend_ista import PyEcotrendIsta
 import requests
+
+from homeassistant.config_entries import (
+    ConfigEntry,
+    ConfigEntryAuthFailed,
+    ConfigEntryNotReady,
+)
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .config_flow import login_account
 from .const import CONF_UPDATE_INTERVAL, CONF_URL, DOMAIN
@@ -24,27 +28,19 @@ from .czech_statistics import async_sync_czech_statistics
 _LOGGER = logging.getLogger(__name__)
 
 
-async def create_directory_file(hass: HomeAssistant, consum_raw: CustomRaw, support_code: str):
+async def create_directory_file(
+    hass: HomeAssistant, consum_raw: CustomRaw, support_code: str
+):
     """Create a directory and a file with JSON content."""
-    paths = [hass.config.path("www")]
 
-    def mkdir() -> None:
-        """Create directories if they do not exist."""
-        for path in paths:
-            if not os.path.exists(path):
-                _LOGGER.debug("Creating directory: %s", path)
-                os.makedirs(path, exist_ok=True)
+    def write_debug_file() -> None:
+        """Write the legacy debug export."""
+        directory = Path(hass.config.path("www"))
+        directory.mkdir(parents=True, exist_ok=True)
+        target = directory / f"{DOMAIN}_{support_code}.json"
+        target.write_text(json.dumps(consum_raw.to_dict(), indent=4), encoding="utf-8")
 
-    def make_file() -> None:
-        """Create a JSON file with the data."""
-        file_name = f"{DOMAIN}_{support_code}.json"
-        media_path = hass.config.path("www")
-        json_object = json.dumps(consum_raw.to_dict(), indent=4)
-        with open(f"{media_path}/{file_name}", mode="w", encoding="utf-8") as f_lie:
-            f_lie.write(json_object)
-
-    await hass.async_add_executor_job(mkdir)
-    await hass.async_add_executor_job(make_file)
+    await hass.async_add_executor_job(write_debug_file)
 
 
 class IstaDataUpdateCoordinator(DataUpdateCoordinator):
@@ -56,12 +52,15 @@ class IstaDataUpdateCoordinator(DataUpdateCoordinator):
         """Initialize ista EcoTrend Version 3 data updater."""
         self._entry = entry
         self.czech_data: dict[str, Any] | None = None
+        self.czech_meter_lookup_cache: tuple[Any, Any] | None = None
         super().__init__(
             hass=hass,
             logger=_LOGGER,
             name=f"{DOMAIN}-{entry.entry_id}",
             update_method=self._async_update_data,
-            update_interval=timedelta(hours=self._entry.options.get(CONF_UPDATE_INTERVAL, 24)),
+            update_interval=timedelta(
+                hours=self._entry.options.get(CONF_UPDATE_INTERVAL, 24)
+            ),
         )
 
     def set_controller(self) -> None:
@@ -108,7 +107,9 @@ class IstaDataUpdateCoordinator(DataUpdateCoordinator):
             self._initial_login_pending = False
 
             if is_czech:
-                self.czech_data = await self.hass.async_add_executor_job(self.controller.get_home_assistant_data)
+                self.czech_data = await self.hass.async_add_executor_job(
+                    self.controller.get_home_assistant_data
+                )
                 await async_sync_czech_statistics(
                     self.hass,
                     self.controller.get_support_code(),
@@ -120,8 +121,8 @@ class IstaDataUpdateCoordinator(DataUpdateCoordinator):
                 _consum_raw: dict[str, Any] = await self.hass.async_add_executor_job(
                     self.controller.consum_raw,
                     [
-                        datetime.datetime.now().year,
-                        datetime.datetime.now().year - 1,
+                        datetime.now().year,
+                        datetime.now().year - 1,
                     ],
                     None,
                     True,
@@ -135,8 +136,8 @@ class IstaDataUpdateCoordinator(DataUpdateCoordinator):
                     self.hass, consum_raw, self.controller.get_support_code()
                 )
                 self.data[uuid] = consum_raw
-            return self.data
         except LoginError as error:
             raise ConfigEntryAuthFailed("Authentication failed") from error
         except (requests.RequestException, ServerError, ConfigEntryNotReady) as error:
             raise UpdateFailed("Unable to communicate with ista EcoTrend") from error
+        return self.data

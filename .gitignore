@@ -131,6 +131,7 @@ dmypy.json
 .pyre/
 *.txt
 *test*
+!requirements-dev.txt
 # Allow the integration test suite to be version controlled
 !tests/
 !tests/**
