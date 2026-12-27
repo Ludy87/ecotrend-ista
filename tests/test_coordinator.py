@@ -50,24 +50,6 @@ class DummyRaw:
         return self._payload
 
 
-def test_create_directory_file_writes_expected_json(tmp_path: Path) -> None:
-    """The helper should create the target folder and write the JSON representation."""
-
-    hass = DummyHass(str(tmp_path))
-    payload = {"value": 42}
-    consum_raw = DummyRaw(payload)
-
-    asyncio.run(create_directory_file(hass, consum_raw, "support"))
-
-    target_file = tmp_path / "www" / "ecotrend_ista_support.json"
-    assert target_file.exists()
-
-    with target_file.open(encoding="utf-8") as file:
-        data = json.load(file)
-
-    assert data == payload
-
-
 def test_set_controller_passes_selected_backend(monkeypatch) -> None:
     """The coordinator must not discard the URL stored in config-entry options."""
 
@@ -251,3 +233,11 @@ def test_timeout_marks_coordinator_refresh_as_failed() -> None:
 
     with pytest.raises(coordinator.UpdateFailed):
         asyncio.run(update)
+
+def test_debug_export_writes_json(tmp_path):
+    """The legacy debug export remains available."""
+    hass = DummyHass(str(tmp_path))
+    raw = DummyRaw({"value": 42})
+    asyncio.run(create_directory_file(hass, raw, "support"))
+    target = tmp_path / "www" / "ecotrend_ista_support.json"
+    assert json.loads(target.read_text(encoding="utf-8")) == {"value": 42}

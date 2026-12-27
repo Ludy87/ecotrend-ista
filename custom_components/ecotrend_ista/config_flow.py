@@ -10,21 +10,21 @@ from typing import Any
 from homeassistant import config_entries, core
 from homeassistant.const import CONF_EMAIL, CONF_PASSWORD
 from homeassistant.data_entry_flow import FlowResult
-from homeassistant.helpers.selector import NumberSelector, NumberSelectorConfig, NumberSelectorMode
-from pyecotrend_ista.exception_classes import LoginError
+from homeassistant.helpers.selector import (
+    NumberSelector, NumberSelectorConfig, NumberSelectorMode, TextSelector, TextSelectorConfig, TextSelectorType,
+)
+from pyecotrend_ista.exception_classes import LoginError, ServerError
 from pyecotrend_ista.pyecotrend_ista import PyEcotrendIsta
 import requests
 import voluptuous as vol
 
 from .const import CONF_MFA, CONF_UPDATE_INTERVAL, CONF_URL, DOMAIN, MANUFACTURER
-from .const_schema import DATA_SCHEMA_EMAIL, URL_SELECTORS
+from .const_schema import DATA_SCHEMA_EMAIL, URL_SELECTOR, URL_SELECTORS
 from .czech_client import CzechPyEcotrendIsta
 
 _LOGGER = logging.getLogger(__name__)
 
 
-@staticmethod
-@core.callback
 def login_account(hass: core.HomeAssistant, data: Mapping[str, Any], demo: bool = False) -> PyEcotrendIsta:
     """Log into an Ecotrend-Ista account and return an account instance."""
     del hass, demo
@@ -60,16 +60,12 @@ async def validate_input(hass: core.HomeAssistant, data: dict[str, Any]) -> dict
     try:
         login_info = await hass.async_add_executor_job(account.login)
     except LoginError as error:
-        _LOGGER.error(error)
         raise LoginError(error) from error
     except requests.ConnectionError as error:
-        _LOGGER.error(error)
         raise requests.ConnectionError from error
     except requests.ReadTimeout as error:
-        _LOGGER.error(error)
         raise requests.ReadTimeout from error
     except requests.Timeout as error:
-        _LOGGER.error(error)
         raise requests.Timeout from error
 
     return {
@@ -143,6 +139,52 @@ class IstaConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             data_schema=vol.Schema(DATA_SCHEMA_EMAIL),
             errors=errors,
             last_step=True,
+        )
+
+    async def async_step_reauth(self, entry_data: Mapping[str, Any]) -> FlowResult:
+        """Start reauthentication for an existing account."""
+        return await self.async_step_reauth_confirm()
+
+    async def async_step_reauth_confirm(self, user_input: dict[str, Any] | None = None) -> FlowResult:
+        """Validate replacement credentials for the existing account."""
+        return await self._async_account_update(self._get_reauth_entry(), user_input, reconfigure=False)
+
+    async def async_step_reconfigure(self, user_input: dict[str, Any] | None = None) -> FlowResult:
+        """Update the login portal for the existing account."""
+        return await self._async_account_update(self._get_reconfigure_entry(), user_input, reconfigure=True)
+
+    async def _async_account_update(
+        self, entry: config_entries.ConfigEntry, user_input: dict[str, Any] | None, *, reconfigure: bool
+    ) -> FlowResult:
+        """Validate changes without changing the account identifier."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            data = dict(entry.data)
+            data[CONF_PASSWORD] = user_input[CONF_PASSWORD]
+            data[CONF_MFA] = user_input.get(CONF_MFA, "").replace(" ", "")
+            data[CONF_URL] = user_input.get(CONF_URL, entry.options.get(CONF_URL, "de_url"))
+            try:
+                await validate_input(self.hass, data)
+            except LoginError:
+                errors["base"] = "auth_inval"
+            except (requests.ConnectionError, requests.Timeout, ServerError):
+                errors["base"] = "cannot_connect"
+            except (NotSupportedURL, vol.Invalid):
+                errors["base"] = "not_allowed"
+            else:
+                options = {**entry.options, CONF_URL: data.pop(CONF_URL)}
+                return self.async_update_reload_and_abort(entry, data_updates=data, options=options)
+
+        schema: dict[Any, Any] = {
+            vol.Required(CONF_PASSWORD): TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD)),
+            vol.Optional(CONF_MFA, default=""): TextSelector(TextSelectorConfig(type=TextSelectorType.TEXT)),
+        }
+        if reconfigure:
+            schema[vol.Required(CONF_URL, default=entry.options.get(CONF_URL, "de_url"))] = URL_SELECTOR
+        return self.async_show_form(
+            step_id="reconfigure" if reconfigure else "reauth_confirm",
+            data_schema=vol.Schema(schema),
+            errors=errors,
         )
 
     async def async_step_import(self, import_data: dict[str, Any]):

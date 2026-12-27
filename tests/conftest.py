@@ -40,6 +40,15 @@ _homeassistant = _ensure_module("homeassistant")
 config_entries = _ensure_module("homeassistant.config_entries")
 config_entries.SOURCE_IMPORT = "import"
 
+class ConfigEntryAuthFailed(Exception):
+    """Authentication failure."""
+
+class ConfigEntryNotReady(Exception):
+    """Temporary setup failure."""
+
+config_entries.ConfigEntryAuthFailed = ConfigEntryAuthFailed
+config_entries.ConfigEntryNotReady = ConfigEntryNotReady
+
 
 class _BaseFlow:
     """Base class used for config and options flow stubs."""
@@ -422,6 +431,11 @@ class LoginError(Exception):
 
 exception_classes.LoginError = LoginError
 
+class ServerError(Exception):
+    """Temporary server failure."""
+
+exception_classes.ServerError = ServerError
+
 helper_object_de = _ensure_module("pyecotrend_ista.helper_object_de")
 
 
@@ -535,7 +549,11 @@ voluptuous.ALLOW_EXTRA = object()
 requests = _ensure_module("requests")
 
 
-class Timeout(Exception):
+class RequestException(Exception):
+    """Base request failure."""
+
+
+class Timeout(RequestException):
     """Placeholder timeout exception."""
 
 
@@ -543,7 +561,7 @@ class ReadTimeout(Timeout):
     """Placeholder read timeout exception."""
 
 
-class ConnectionError(Exception):
+class ConnectionError(RequestException):
     """Placeholder connection error exception."""
 
 
@@ -556,6 +574,7 @@ class Session:  # pragma: no cover - only used for instantiation
         self.kwargs = kwargs
 
 
+requests.RequestException = RequestException
 requests.Session = Session
 requests.Timeout = Timeout
 requests.ReadTimeout = ReadTimeout

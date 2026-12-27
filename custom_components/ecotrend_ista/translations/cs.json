@@ -2,7 +2,9 @@
   "config": {
     "abort": {
       "already_configured": "Integrace již byla nakonfigurována",
-      "single_instance_allowed": "Integrace je již nakonfigurována. Je povolena pouze jedna konfigurace."
+      "single_instance_allowed": "Integrace je již nakonfigurována. Je povolena pouze jedna konfigurace.",
+      "reauth_successful": "Reauthentikace uctu",
+      "reconfigure_successful": "Zmena nastaveni uctu"
     },
     "create_entry": {
       "default": "Integrace ista EcoTrend byla vytvořena."
@@ -26,6 +28,21 @@
         },
         "description": "Přihlášení k účtu",
         "title": "Nastavit ista EcoTrend"
+      },
+      "reauth_confirm": {
+        "title": "Reauthentikace uctu",
+        "data": {
+          "password": "Heslo",
+          "mfa_code": "Kod dvoufaktoroveho overeni"
+        }
+      },
+      "reconfigure": {
+        "title": "Zmena nastaveni uctu",
+        "data": {
+          "password": "Heslo",
+          "mfa_code": "Kod dvoufaktoroveho overeni",
+          "URL": "Prihlasovaci URL"
+        }
       }
     }
   },

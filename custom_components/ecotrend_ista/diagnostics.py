@@ -59,7 +59,20 @@ def _czech_diagnostics(data: Any) -> dict[str, Any]:
 
 async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, Any]:
     """Return diagnostics for a config entry."""
-    coordinator: IstaDataUpdateCoordinator = hass.data[DOMAIN][entry.entry_id]
+    coordinator: IstaDataUpdateCoordinator = entry.runtime_data
     if entry.options.get(CONF_URL) == "cz_url":
         return _czech_diagnostics(coordinator.data)
-    return coordinator.data
+    data = coordinator.data if isinstance(coordinator.data, dict) else {}
+    summaries = []
+    for raw in data.values():
+        if not hasattr(raw, "to_dict"):
+            continue
+        payload = raw.to_dict()
+        if not isinstance(payload, dict):
+            continue
+        summaries.append({
+            "has_last_value": bool(payload.get("last_value")),
+            "has_custom_value": bool(payload.get("last_custom_value")),
+            "has_costs": bool(payload.get("last_costs")),
+        })
+    return {"unit_count": len(data), "units": summaries}

@@ -2,7 +2,9 @@
   "config": {
     "abort": {
       "already_configured": "Integration wurde bereits konfiguriert",
-      "single_instance_allowed": "Bereits konfiguriert. Nur eine einzige Konfiguration möglich."
+      "single_instance_allowed": "Bereits konfiguriert. Nur eine einzige Konfiguration möglich.",
+      "reauth_successful": "Konto erneut authentifizieren",
+      "reconfigure_successful": "Konto neu konfigurieren"
     },
     "create_entry": {
       "default": "ista EcoTrend Integration wurde erstellt!"
@@ -26,6 +28,21 @@
         },
         "description": "Kontoauthentifizierung",
         "title": "ista EcoTrend einrichten"
+      },
+      "reauth_confirm": {
+        "title": "Konto erneut authentifizieren",
+        "data": {
+          "password": "Passwort",
+          "mfa_code": "Zwei-Faktor-Code"
+        }
+      },
+      "reconfigure": {
+        "title": "Konto neu konfigurieren",
+        "data": {
+          "password": "Passwort",
+          "mfa_code": "Zwei-Faktor-Code",
+          "URL": "Login-URL"
+        }
       }
     }
   },

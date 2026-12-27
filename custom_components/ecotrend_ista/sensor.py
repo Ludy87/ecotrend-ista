@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-import datetime
 import logging
 from typing import Any, cast
 
@@ -15,7 +14,6 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.typing import StateType
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
-from pyecotrend_ista.helper_object_de import CustomRaw
 from pyecotrend_ista.pyecotrend_ista import PyEcotrendIsta
 
 from .const import (
@@ -68,8 +66,6 @@ class EcotrendBaseEntityV3(CoordinatorEntity[IstaDataUpdateCoordinator], Restore
         for unsub in self._unsub_dispatchers[:]:
             unsub()
             self._unsub_dispatchers.remove(unsub)
-        _LOGGER.debug("When entity is remove on hass")
-        await self.hass.async_add_executor_job(self.coordinator.controller.logout)
         self._unsub_dispatchers = []
 
     async def update(self):
@@ -114,13 +110,23 @@ class EcotrendSensorV3(EcotrendBaseEntityV3, SensorEntity):
     @property
     def native_value(self) -> StateType:
         """Return the native value of the sensor."""
-        return self.consum_value
+        raw = (self.coordinator.data or {}).get(self.uuid)
+        if raw is None:
+            return None
+        payload = raw.to_dict()
+        if self.entity_description.costs_or_cosums == "costs":
+            key = "last_costs"
+        elif self.entity_description.key in ("warmwater_custom", "water_custom", "heating_custom"):
+            key = "last_custom_value"
+        else:
+            key = "last_value"
+        return (payload.get(key) or {}).get(self.entity_description.data_type)
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         """Return the extra state attributes of the sensor."""
         data = super().extra_state_attributes or {}
-        if self.coordinator.data[self.uuid]:
+        if self.coordinator.data and self.coordinator.data.get(self.uuid):
             return dict(data, **self.coordinator.data[self.uuid].to_dict())
         return dict(data, **{})
 
@@ -131,7 +137,7 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up the ista EcoTrend Version 3 sensors from the config entry."""
-    coordinator: IstaDataUpdateCoordinator = hass.data[DOMAIN][config_entry.entry_id]
+    coordinator: IstaDataUpdateCoordinator = config_entry.runtime_data
 
     if config_entry.options.get(CONF_URL) == "cz_url":
         async_add_entities(create_czech_sensor_entities(coordinator))
@@ -139,20 +145,11 @@ async def async_setup_entry(
 
     controller = coordinator.controller
 
+    entities: list = []
     for uuid in controller.get_uuids():
-        entities: list = []
-        consum_raw: CustomRaw = CustomRaw.from_dict(
-            await hass.async_add_executor_job(
-                controller.consum_raw,
-                [
-                    datetime.datetime.now().year,
-                    datetime.datetime.now().year - 1,
-                ],
-                None,
-                True,
-                uuid,
-            )
-        )
+        consum_raw = (coordinator.data or {}).get(uuid)
+        if consum_raw is None:
+            continue
         consum_dict = consum_raw.to_dict()
         last_value = consum_dict.get("last_value", None)
         last_custom_value = consum_dict.get("last_custom_value", None)

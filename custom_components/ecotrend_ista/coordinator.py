@@ -9,9 +9,10 @@ import logging
 import os
 from typing import Any
 
-from homeassistant.config_entries import ConfigEntry
+from homeassistant.config_entries import ConfigEntry, ConfigEntryAuthFailed, ConfigEntryNotReady
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+from pyecotrend_ista.exception_classes import LoginError, ServerError
 from pyecotrend_ista.helper_object_de import CustomRaw
 from pyecotrend_ista.pyecotrend_ista import PyEcotrendIsta
 import requests
@@ -80,7 +81,13 @@ class IstaDataUpdateCoordinator(DataUpdateCoordinator):
     async def init(self) -> None:
         """Initialize the controller and perform the login."""
         self.set_controller()
-        await self.hass.async_add_executor_job(self.controller.login)
+        try:
+            await self.hass.async_add_executor_job(self.controller.login)
+        except LoginError as error:
+            raise ConfigEntryAuthFailed("Authentication failed") from error
+        except (requests.RequestException, ServerError) as error:
+            raise ConfigEntryNotReady("Unable to connect to ista") from error
+        self._initial_login_pending = True
 
     async def _async_update_data(self):
         """Update the data from ista EcoTrend Version 3."""
@@ -88,14 +95,17 @@ class IstaDataUpdateCoordinator(DataUpdateCoordinator):
             if self.data is None:
                 self.data = {}
             is_czech = self._entry.options.get(CONF_URL, "de_url") == "cz_url"
-            reuse_initial_login = (
-                is_czech
-                and self.czech_data is None
-                and hasattr(self, "controller")
-                and self.controller.access_token is not None
-            )
-            if not reuse_initial_login:
-                await self.init()
+            if not getattr(self, "_initial_login_pending", False):
+                # Czech clients can also have been initialized before the first refresh.
+                reuse_czech_login = (
+                    is_czech
+                    and self.czech_data is None
+                    and hasattr(self, "controller")
+                    and self.controller.access_token is not None
+                )
+                if not reuse_czech_login:
+                    await self.init()
+            self._initial_login_pending = False
 
             if is_czech:
                 self.czech_data = await self.hass.async_add_executor_job(self.controller.get_home_assistant_data)
@@ -118,16 +128,15 @@ class IstaDataUpdateCoordinator(DataUpdateCoordinator):
                     uuid,
                 )
                 if not isinstance(_consum_raw, dict):
-                    return self.data[uuid]
+                    raise UpdateFailed("Invalid consumption response")
                 consum_raw: CustomRaw = CustomRaw.from_dict(_consum_raw)
 
                 await create_directory_file(
-                    self.hass,
-                    consum_raw,
-                    self.controller.get_support_code(),
+                    self.hass, consum_raw, self.controller.get_support_code()
                 )
                 self.data[uuid] = consum_raw
-            self.async_set_updated_data(self.data)
             return self.data
-        except requests.Timeout as error:
-            raise UpdateFailed("Timeout while communicating with ista EcoTrend") from error
+        except LoginError as error:
+            raise ConfigEntryAuthFailed("Authentication failed") from error
+        except (requests.RequestException, ServerError, ConfigEntryNotReady) as error:
+            raise UpdateFailed("Unable to communicate with ista EcoTrend") from error
