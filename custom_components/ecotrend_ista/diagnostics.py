@@ -63,7 +63,8 @@ def _czech_diagnostics(data: Any) -> dict[str, Any]:
     }
 
 
-async def async_get_config_entry_diagnostics(
+# Home Assistant requires an async diagnostics callback.
+async def async_get_config_entry_diagnostics(  # NOSONAR
     _hass: HomeAssistant, entry: ConfigEntry
 ) -> dict[str, Any]:
     """Return diagnostics for a config entry."""

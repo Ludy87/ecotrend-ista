@@ -132,8 +132,9 @@ def _login_proofs(
         # The fixed CBC framing is likewise mandated by the provider's request
         # format; changing its mode or IV would make the login proof invalid.
         encryptor = Cipher(
-            algorithms.AES(key), modes.CBC(initialization_vector)
-        ).encryptor()  # NOSONAR
+            algorithms.AES(key),
+            modes.CBC(initialization_vector),  # NOSONAR - required by ista protocol
+        ).encryptor()
         encrypted = encryptor.update(padded) + encryptor.finalize()
         return "".join(f"_{byte}" for byte in encrypted)
 

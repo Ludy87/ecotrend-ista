@@ -67,17 +67,7 @@ async def validate_input(
 
     account = login_account(hass, data)
 
-    login_info = None
-    try:
-        login_info = await hass.async_add_executor_job(account.login)
-    except LoginError as error:
-        raise LoginError(error) from error
-    except requests.ConnectionError as error:
-        raise requests.ConnectionError from error
-    except requests.ReadTimeout as error:
-        raise requests.ReadTimeout from error
-    except requests.Timeout as error:
-        raise requests.Timeout from error
+    login_info = await hass.async_add_executor_job(account.login)
 
     return {
         "title": f"{MANUFACTURER} {account.get_support_code()} {'' if not login_info or login_info != 'Demo' else login_info}"
@@ -125,10 +115,10 @@ class IstaConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 errors["base"] = "not_allowed"
             except probatio.Invalid:
                 errors["base"] = "no_email"
+            except requests.Timeout:
+                errors["base"] = "timeout_connect"
             except requests.ConnectionError:
                 errors["base"] = "cannot_connect"
-            except (requests.ReadTimeout, requests.Timeout) as _error:
-                errors["base"] = "timeout_connect"
             except Exception:  # noqa: BLE001
                 errors["base"] = "unknown"
 

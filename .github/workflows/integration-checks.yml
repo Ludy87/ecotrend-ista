@@ -13,7 +13,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python-version: ['3.14.10', '3.15']
+        include:
+          - python-version: '3.14.10'
+            lock: requirements-ci-314.lock
+            source-packages: pyric
+          - python-version: '3.15'
+            lock: requirements-ci-315.lock
+            source-packages: pyric,annotatedyaml,fnv-hash-fast,lru-dict,orjson,pyyaml,ulid-transform,habluetooth,bluetooth-data-tools
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -22,7 +28,9 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ matrix.python-version }}
-      - run: python -m pip install -r requirements-dev.txt
+      # Some upstream packages do not publish wheels for these targets yet.
+      - name: Install locked dependencies
+        run: python -m pip install --require-hashes --only-binary=:all: --no-binary=${{ matrix.source-packages }} -r ${{ matrix.lock }}
       - run: ruff check custom_components/ecotrend_ista tests
       - run: ruff format --check custom_components/ecotrend_ista tests
       - run: python -m pytest -q
